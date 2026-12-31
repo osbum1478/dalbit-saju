@@ -221,6 +221,15 @@
       display: none; background: #f1fbf6; border: 1.5px solid #9bd8ba; border-radius: 14px; padding: 15px; margin-top: 12px;
     }
     .summary-result h3 { font-size: 15px; color: var(--ok); margin-bottom: 8px; }
+    .summary-result .guide { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 10px; line-height: 1.55; }
+    .summary-result.pending { background: #fffaf0; border-color: #f0d39b; }
+    .summary-result.pending h3 { color: #a86a00; }
+    .summary-result.pending pre { border-color: #f0e1c2; }
+    .btn-mini {
+      width: auto; display: inline-block; font-size: 12px; font-weight: 700;
+      padding: 8px 12px; border-radius: 10px; background: #fff; color: var(--muted);
+      border: 1.5px solid var(--line); cursor: pointer; font-family: inherit;
+    }
     .summary-result pre {
       white-space: pre-wrap; font-family: inherit; font-size: 13px; background: #fff; border: 1px solid #d7eee2;
       padding: 11px; border-radius: 10px; margin-bottom: 10px; color: var(--ink);
@@ -338,7 +347,7 @@
 
     <section class="card" id="apply">
       <h2>신청 정보 입력</h2>
-      <p class="sub">아래 정보를 작성하고 [신청 문구 생성]을 누르시면 당근 채팅으로 보낼 내용이 자동 복사됩니다.</p>
+      <p class="sub">아래 정보를 작성하고 [신청 접수하기]를 누르시면 신청 내용이 바로 전달됩니다. 복사·붙여넣기 없이 자동 접수돼요.</p>
 
       <form id="orderForm">
         <div class="field">
@@ -411,13 +420,14 @@
           (필수) 풀이 작성·발송 목적의 정보 활용 및 참고용 분석 안내에 동의합니다.
         </label>
 
-        <button type="submit" class="btn btn-primary">신청 문구 생성 & 계좌이체 안내 보기</button>
+        <button type="submit" class="btn btn-primary" id="submitBtn">신청 접수하기 (바로 알림 전송)</button>
       </form>
 
-      <div class="summary-result" id="summaryBox">
-        <h3>신청 문구가 준비됐어요!</h3>
+      <div class="summary-result" id="summaryBox" role="status" aria-live="polite">
+        <h3 id="summaryHeading">✅ 신청이 바로 접수되었어요!</h3>
+        <p class="guide" id="summaryGuide"></p>
         <pre id="summaryText"></pre>
-        <button type="button" class="btn btn-ghost" id="copySummaryBtn">신청 문구 다시 복사하기</button>
+        <button type="button" class="btn-mini" id="copySummaryBtn">내 신청 내용 복사하기</button>
         <div class="copy-msg" id="summaryCopyMsg" style="color: var(--ok);"></div>
       </div>
 
@@ -435,8 +445,8 @@
       <div class="steps">
         <div class="step">
           <div class="num">STEP 1</div>
-          <div class="txt">신청 문구 복사 & 입금</div>
-          <div class="desc">위 문구를 당근 채팅에 붙여 넣고 계좌이체해 주세요.</div>
+          <div class="txt">신청 접수 & 입금</div>
+          <div class="desc">신청서를 보내면 바로 접수돼요. 아래 계좌로 입금해 주세요.</div>
         </div>
         <div class="step">
           <div class="num">STEP 2</div>
@@ -538,12 +548,33 @@
     });
 
     async function copyText(text, targetEl, msg) {
+      let ok = false;
       try {
-        await navigator.clipboard.writeText(text);
-        targetEl.textContent = msg;
-      } catch {
-        targetEl.textContent = '직접 복사해 주세요: ' + text.slice(0, 20) + '...';
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        }
+      } catch (err) { ok = false; }
+      if (!ok) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-1000px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (err) { ok = false; }
       }
+      if (targetEl) {
+        targetEl.textContent = ok ? msg : ('자동 복사가 안 됐어요. 직접 복사해 주세요: ' + text.slice(0, 24) + '…');
+      }
+      return ok;
     }
 
     document.getElementById('copyAcctBtn').addEventListener('click', () => {
@@ -551,7 +582,11 @@
       copyText(acct, document.getElementById('acctCopyMsg'), '계좌번호를 복사했어요!');
     });
 
-    document.getElementById('orderForm').addEventListener('submit', (e) => {
+    const WORKER_URL = 'https://dalbit-notify.osbum1478.workers.dev';
+    const submitBtn = document.getElementById('submitBtn');
+    const submitBtnLabel = submitBtn.textContent;
+
+    document.getElementById('orderForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const nick = document.getElementById('nick').value.trim();
       const gender = document.getElementById('gender').value;
@@ -572,15 +607,71 @@
         `· PDF 수령: ${email}`
       ].join('\n');
 
-      document.getElementById('summaryText').textContent = text;
-      document.getElementById('summaryBox').style.display = 'block';
-      copyText(text, document.getElementById('summaryCopyMsg'), '당근 채팅용 신청 문구를 복사했어요! 채팅방에 붙여 넣어 주세요.');
-      document.getElementById('summaryBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const payload = {
+        plan: currentPlan.name,
+        price: fmt(currentPlan.price),
+        nick: nick,
+        gender: gender,
+        birthDate: birthDate,
+        calType: calType,
+        timeVal: timeVal,
+        topic: topic,
+        question: question,
+        email: email
+      };
+
+      const summaryBox = document.getElementById('summaryBox');
+      const summaryHeading = document.getElementById('summaryHeading');
+      const summaryGuide = document.getElementById('summaryGuide');
+      const summaryText = document.getElementById('summaryText');
+      const summaryCopyMsg = document.getElementById('summaryCopyMsg');
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = '접수 중...';
+      submitBtn.style.opacity = '0.7';
+
+      let sent = false;
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        const res = await fetch(WORKER_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && data.ok === true) sent = true;
+        }
+      } catch (err) {
+        sent = false;
+      }
+
+      summaryText.textContent = text;
+      summaryBox.style.display = 'block';
+      summaryCopyMsg.textContent = '';
+      if (sent) {
+        summaryBox.classList.remove('pending');
+        summaryHeading.textContent = '✅ 신청이 바로 접수되었어요!';
+        summaryGuide.textContent = "아래 계좌로 입금해 주시면 확인 즉시 제작에 들어갑니다. 입금 후 당근 채팅에 '입금 완료' 한 마디만 남겨 주세요! (신청 내용은 자동으로 전달됐으니 따로 복사해서 보내지 않으셔도 돼요.)";
+      } else {
+        summaryBox.classList.add('pending');
+        summaryHeading.textContent = '신청 문구가 준비됐어요! (자동 전송 대기 중)';
+        summaryGuide.textContent = '지금은 자동 전송이 되지 않아 신청 문구를 클립보드에 복사해 두었어요. 당근 채팅방에 그대로 붙여 넣어 보내 주세요. 아래 계좌로 입금하시면 확인 즉시 제작에 들어갑니다.';
+        copyText(text, summaryCopyMsg, '당근 채팅용 신청 문구를 복사했어요! 채팅방에 붙여 넣어 주세요.');
+      }
+      summaryBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      submitBtn.disabled = false;
+      submitBtn.textContent = submitBtnLabel;
+      submitBtn.style.opacity = '';
     });
 
     document.getElementById('copySummaryBtn').addEventListener('click', () => {
       const text = document.getElementById('summaryText').textContent;
-      copyText(text, document.getElementById('summaryCopyMsg'), '다시 복사했어요!');
+      copyText(text, document.getElementById('summaryCopyMsg'), '신청 내용을 복사했어요!');
     });
   </script>
 </body>
