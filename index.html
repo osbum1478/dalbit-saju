@@ -311,15 +311,15 @@
       <h2>상품 구성 (선택하시면 아래 신청서에 반영돼요)</h2>
       <p class="sub"><strong>19,800원에 5,000원만 더하면 1인 고급 종합(+7일 추가 질문 무제한)!</strong> 990원 맛보기 당일 업그레이드 시 전액 차감</p>
       <div class="plans" id="planList">
-        <div class="plan" data-name="맛보기 미니 카드 (JPG 2장)" data-price="990">
+        <div class="plan" data-name="맛보기 미니 카드 (JPG 2장)" data-price="990" data-payapp="">
           <div class="plan-top">
             <div class="plan-name">맛보기 미니 카드 <span class="plan-tag">체험</span></div>
             <div class="plan-price">990원</div>
           </div>
-          <div class="plan-desc">타고난 강점 + 피해야 할 달 TOP 2 + 고민 1줄 솔루션 (모바일 JPG 2장 발송)</div>
+          <div class="plan-desc">타고난 강점 + 피해야 할 달 TOP 2 + 고민 1줄 솔루션 (모바일 JPG 2장 발송 · 계좌이체 전용)</div>
         </div>
 
-        <div class="plan featured selected" data-name="[대표] 1인 고급 종합 사주 PDF" data-price="24800">
+        <div class="plan featured selected" data-name="[대표] 1인 고급 종합 사주 PDF" data-price="24800" data-payapp="https://www.payapp.kr/L/z4raJC">
           <div class="plan-top">
             <div class="plan-name">1인 고급 종합 사주 PDF <span class="plan-tag">대표</span></div>
             <div class="plan-price"><span class="plan-orig">49,600원</span>24,800원</div>
@@ -327,7 +327,7 @@
           <div class="plan-desc">성격·재물·직업·연애·건강·월별 흐름·앞으로 10년 흐름 + 전달 후 7일간 추가 질문 무제한</div>
         </div>
 
-        <div class="plan" data-name="2027 신년운세 / 연애운 PDF" data-price="19800">
+        <div class="plan" data-name="2027 신년운세 / 연애운 PDF" data-price="19800" data-payapp="https://www.payapp.kr/L/z4raI9">
           <div class="plan-top">
             <div class="plan-name">2027 신년운세 · 연애운 PDF</div>
             <div class="plan-price">19,800원</div>
@@ -335,7 +335,7 @@
           <div class="plan-desc">2027년 큰 흐름 + 12개월 월별 운세(기회·주의 시기) + 추가 질문 1개 (둘 중 선택)</div>
         </div>
 
-        <div class="plan" data-name="2인 고급 프리미엄 PDF (+무료 궁합)" data-price="45000">
+        <div class="plan" data-name="2인 고급 프리미엄 PDF (+무료 궁합)" data-price="45000" data-payapp="https://www.payapp.kr/L/z4raK3">
           <div class="plan-top">
             <div class="plan-name">2인 고급 프리미엄 (+무료 궁합)</div>
             <div class="plan-price"><span class="plan-orig">99,200원</span>45,000원</div>
@@ -431,6 +431,12 @@
         <div class="copy-msg" id="summaryCopyMsg" style="color: var(--ok);"></div>
       </div>
 
+      <div class="bank-box" id="cardPayBox" style="margin-bottom: 12px;">
+        <div class="label">💳 신용카드 · 간편결제 안내</div>
+        <div class="meta" id="cardPayNote" style="margin-top: 6px; margin-bottom: 10px;">신용카드, 네이버페이, 카카오페이, 토스페이, 애플페이로 바로 결제하실 수 있어요.</div>
+        <a href="https://www.payapp.kr/L/z4raJC" target="_blank" rel="noopener noreferrer" class="btn btn-primary" id="cardPayBtn" style="display: block; text-align: center; text-decoration: none;">24,800원 카드·간편결제하기</a>
+      </div>
+
       <div class="bank-box">
         <div class="label">계좌이체 입금 안내</div>
         <div class="acct" id="bankAcct">KB국민은행 48973701005085</div>
@@ -512,21 +518,37 @@
     const payAmount = document.getElementById('payAmount');
     const stickyName = document.getElementById('stickyName');
     const stickyPrice = document.getElementById('stickyPrice');
-    let currentPlan = { name: '[대표] 1인 고급 종합 사주 PDF', price: 24800 };
+    const cardPayBtn = document.getElementById('cardPayBtn');
+    const cardPayNote = document.getElementById('cardPayNote');
+    let currentPlan = { name: '[대표] 1인 고급 종합 사주 PDF', price: 24800, payapp: 'https://www.payapp.kr/L/z4raJC' };
 
     function fmt(n) { return Number(n).toLocaleString('ko-KR') + '원'; }
+
+    function updateCardPayUI() {
+      if (currentPlan.payapp) {
+        cardPayBtn.href = currentPlan.payapp;
+        cardPayBtn.textContent = `${fmt(currentPlan.price)} 카드·간편결제하기`;
+        cardPayBtn.style.display = 'block';
+        cardPayNote.textContent = '신용카드, 네이버페이, 카카오페이, 토스페이, 애플페이로 바로 결제하실 수 있어요.';
+      } else {
+        cardPayBtn.style.display = 'none';
+        cardPayNote.textContent = '990원 맛보기 상품은 최소 결제금액 기준 때문에 아래 계좌이체로만 가능합니다.';
+      }
+    }
 
     plans.forEach(p => {
       p.addEventListener('click', () => {
         plans.forEach(x => x.classList.remove('selected'));
         p.classList.add('selected');
-        currentPlan = { name: p.dataset.name, price: Number(p.dataset.price) };
+        currentPlan = { name: p.dataset.name, price: Number(p.dataset.price), payapp: p.dataset.payapp || '' };
         selectedPlanInput.value = `${currentPlan.name} (${fmt(currentPlan.price)})`;
         payAmount.textContent = fmt(currentPlan.price);
         stickyName.textContent = currentPlan.name;
         stickyPrice.textContent = fmt(currentPlan.price);
+        updateCardPayUI();
       });
     });
+    updateCardPayUI();
 
     const lightbox = document.getElementById('lightbox');
     const lightboxImg = document.getElementById('lightboxImg');
